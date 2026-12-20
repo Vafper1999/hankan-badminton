@@ -6,7 +6,6 @@ const STORAGE_KEY = 'hankan-badminton-v3';
 const LEGACY_KEYS = ['hankan-badminton-v2'];
 const EXT = 'ext';                       // id ของ "คนนอก"
 const VAT_RATE = 0.07;
-const SENDABLE_CONTEXTS = ['utou', 'group', 'room', 'square_chat'];
 const STEP_TITLES = { 1: 'ใครมาบ้าง?', 2: 'ค่าคอร์ท & ลูกแบด', 3: 'หิวต่อไหม? 🍜', 4: 'เรียบร้อย! ใครโอนให้ใคร' };
 const SCREEN_ORDER = ['home', '1', '2', '3', '4', 'done'];
 const HOUR_PRESETS = [1, 1.5, 2, 3];
@@ -1553,10 +1552,8 @@ function buildFlexMessage(r) {
 function lineMode() {
     if (!liffReady) return 'none';
     try {
-        if (liff.isInClient()) {
-            const ctx = liff.getContext();
-            if (ctx && SENDABLE_CONTEXTS.includes(ctx.type)) return 'send';
-        }
+        // เปิดในแอป LINE = ส่งเข้าแชทที่เปิดมาได้เลย (เหมือนเวอร์ชันแรก) ไม่ต้องเลือกกลุ่ม
+        if (liff.isInClient()) return 'send';
         if (!liff.isLoggedIn()) return 'login';
         if (liff.isApiAvailable('shareTargetPicker')) return 'picker';
     } catch (e) {
@@ -1605,8 +1602,13 @@ async function sendToLine() {
                 markSent();
                 return;
             } catch (err) {
-                console.warn('sendMessages ไม่สำเร็จ ลองใช้ shareTargetPicker', err);
+                let ctxType = '?';
+                try { ctxType = (liff.getContext() || {}).type || 'none'; } catch (e) { /* ignore */ }
+                console.warn('sendMessages ไม่สำเร็จ', ctxType, err);
                 if (!liff.isApiAvailable('shareTargetPicker')) throw err;
+                const why = `${err && err.code ? err.code + ' ' : ''}${err && err.message ? err.message : err}`;
+                const ok = confirm(`ส่งเข้าแชทนี้ตรงๆ ไม่ได้ (แชท: ${ctxType})\n${why}\n\nกด OK เพื่อเลือกกลุ่มที่จะส่งแทน`);
+                if (!ok) return;
             }
         }
         if (liff.isApiAvailable('shareTargetPicker')) {
