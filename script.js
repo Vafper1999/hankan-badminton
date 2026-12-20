@@ -1597,6 +1597,7 @@ async function sendToLine() {
     $('sendLineLabel').textContent = 'กำลังส่ง…';
     try {
         if (mode === 'send') {
+            if (await requestChatPermission()) return;   // ไปหน้าขออนุญาตของ LINE แล้วกลับมาส่งเอง
             try {
                 await liff.sendMessages([msg]);
                 markSent();
@@ -1632,6 +1633,24 @@ async function sendToLine() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
         updateLineButton();
+    }
+}
+
+// LINE ต้องให้ผู้ใช้กดอนุญาต chat_message.write ก่อน ไม่งั้น sendMessages จะได้ 403
+const AUTOSEND_KEY = 'hankan-autosend';
+async function requestChatPermission() {
+    try {
+        if (!liff.permission || !liff.permission.query) return false;
+        const p = await liff.permission.query('chat_message.write');
+        if (!p || p.state !== 'prompt') return false;
+        saveState();
+        localStorage.setItem(AUTOSEND_KEY, String(Date.now()));
+        await liff.permission.requestAll();
+        return true;
+    } catch (err) {
+        console.warn('ขอสิทธิ์ chat_message.write ไม่สำเร็จ', err);
+        localStorage.removeItem(AUTOSEND_KEY);
+        return false;
     }
 }
 
@@ -1768,6 +1787,16 @@ async function initLiff() {
         liffReady = false;
     }
     renderScreen();   // อัปเดตปุ่ม LINE / "เพิ่มตัวฉัน"
+
+    // กลับมาจากหน้าขออนุญาตของ LINE: พาไปหน้าสรุปแล้วส่งต่อให้เลย (ภายใน 10 นาที)
+    const t = Number(localStorage.getItem(AUTOSEND_KEY) || 0);
+    if (t) {
+        localStorage.removeItem(AUTOSEND_KEY);
+        if (liffReady && Date.now() - t < 10 * 60 * 1000 && state.players.length) {
+            go('4');
+            setTimeout(sendToLine, 300);
+        }
+    }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
