@@ -1612,6 +1612,11 @@ async function sendToLine() {
             }
         }
         if (liff.isApiAvailable('shareTargetPicker')) {
+            if (mode === 'picker') {
+                let info = 'none';
+                try { info = `${liff.getOS()} · ${(liff.getContext() || {}).type || 'none'} · LINE ${liff.getLineVersion() || '-'}`; } catch (e) { /* ignore */ }
+                toast(`เปิดนอกแอป LINE เลยต้องเลือกกลุ่ม (${info})`);
+            }
             const res = await liff.shareTargetPicker([msg], { isMultiple: true });
             if (res) markSent(); else toast('ยกเลิกการส่ง');
             return;
