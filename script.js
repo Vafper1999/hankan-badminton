@@ -17,6 +17,8 @@ const BANKS = [
 let state = defaultState();
 let uidCounter = 0;
 let liffReady = false;
+let liffInitDone = false;
+let liffInitPromise = null;
 let currentScreen = 'home';
 let navDepth = 0;
 let openPersonRows = new Set();
@@ -450,6 +452,10 @@ function screenFromHash() {
 }
 
 function go(screen, { replace = false } = {}) {
+    if (!liffInitDone && liffInitPromise) {   // รอ LIFF อ่าน token จาก URL ให้เสร็จก่อนค่อยแก้ URL
+        liffInitPromise.then(() => go(screen, { replace }));
+        return;
+    }
     if (replace) history.replaceState({ screen }, '', `#${screen}`);
     else { history.pushState({ screen }, '', `#${screen}`); navDepth++; }
     show(screen);
@@ -1857,8 +1863,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let start = screenFromHash() || 'home';
     if (start !== 'home' && start !== 'done' && state.players.length === 0) start = 'home';
     if (start === 'done') start = 'home';
-    history.replaceState({ screen: start }, '', `#${start}`);
     show(start);
 
-    initLiff();   // ไม่ block UI ระหว่างรอ LINE
+    // ⚠️ ห้ามแก้ URL (#hash) ก่อน liff.init เสร็จ: LINE แนบ access_token/context_token มาท้าย URL
+    // ถ้าลบทิ้งก่อน LIFF จะไม่รู้ว่าเปิดจากกลุ่มไหน (context = external) และ sendMessages จะได้ 403
+    liffInitPromise = initLiff().finally(() => {
+        liffInitDone = true;
+        if (!history.state || !history.state.screen) history.replaceState({ screen: currentScreen || start }, '', `#${currentScreen || start}`);
+    });
 });
